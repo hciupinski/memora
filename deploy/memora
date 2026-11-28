@@ -1,0 +1,136 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+SELF=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)
+if [[ -f $SELF/../state/deployment.json ]]; then
+	ROOT=$(CDPATH='' cd -- "$SELF/.." && pwd -P)
+	[[ ! -L $ROOT/state && ! -L $ROOT/state/deployment.json && ! -L $ROOT/releases ]] || {
+		echo 'Invalid state path' >&2
+		exit 1
+	}
+	case ${1:-help} in
+	update | rollback | backup | restore | start | stop | restart | producer | uninstall)
+		[[ -d $ROOT/state && ! -L $ROOT/state/lock ]] || {
+			echo 'Invalid lock path' >&2
+			exit 1
+		}
+		exec 9>"$ROOT/state/lock"
+		flock -n 9 || {
+			echo 'Another operation is running' >&2
+			exit 1
+		}
+		;;
+	esac
+	CURRENT=$(jq -er '.current.version | select(test("^v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"))' "$ROOT/state/deployment.json") || {
+		echo 'Invalid state version' >&2
+		exit 1
+	}
+	[[ ! -L $ROOT/releases/$CURRENT && ! -L $ROOT/releases/$CURRENT/memora && -f $ROOT/releases/$CURRENT/memora ]] || {
+		echo 'Invalid release launcher' >&2
+		exit 1
+	}
+	exec "$ROOT/releases/$CURRENT/memora" "$@"
+fi
+# A versioned entry point can also be invoked directly. Lock and reselect before
+# sourcing that release's code so an old launcher cannot perform a stale write.
+case ${1:-help} in
+update | rollback | backup | restore | start | stop | restart | producer | uninstall)
+	if [[ $SELF == */releases/v* && -f $SELF/../../state/deployment.json ]]; then
+		ROOT=$(CDPATH='' cd -- "$SELF/../.." && pwd -P)
+		[[ ! -L $ROOT/state && ! -L $ROOT/state/deployment.json && ! -L $ROOT/state/lock && ! -L $ROOT/releases ]] || {
+			echo 'Invalid state path' >&2
+			exit 1
+		}
+		if [[ ! /dev/fd/9 -ef $ROOT/state/lock ]]; then exec 9>"$ROOT/state/lock"; fi
+		flock -n 9 || {
+			echo 'Another operation is running' >&2
+			exit 1
+		}
+		CURRENT=$(jq -er '.current.version | select(test("^v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"))' "$ROOT/state/deployment.json") || {
+			echo 'Invalid state version' >&2
+			exit 1
+		}
+		if [[ $SELF != "$ROOT/releases/$CURRENT" ]]; then
+			[[ ! -L $ROOT/releases/$CURRENT && ! -L $ROOT/releases/$CURRENT/memora && -f $ROOT/releases/$CURRENT/memora ]] || {
+				echo 'Invalid release launcher' >&2
+				exit 1
+			}
+			exec "$ROOT/releases/$CURRENT/memora" "$@"
+		fi
+	fi
+	;;
+esac
+# shellcheck source=deploy/lib/common.sh
+. "$SELF/lib/common.sh"
+# shellcheck source=deploy/lib/release.sh
+. "$SELF/lib/release.sh"
+# shellcheck source=deploy/lib/operations.sh
+. "$SELF/lib/operations.sh"
+usage() {
+	cat <<'HELP'
+Usage: memora COMMAND [options]
+Commands: status, version, start, stop, restart, logs, doctor, update, rollback,
+          backup, restore, producer, uninstall
+Run update --help or restore --help for recovery options.
+HELP
+}
+case ${1:-help} in
+-h | --help | help) usage ;;
+_install)
+	shift
+	install_release "$@"
+	;;
+_restore-offline)
+	restore_verified_stage=$SELF
+	shift
+	ROOT=
+	current=
+	export image=''
+	export project=''
+	restore "$@"
+	;;
+*)
+	ROOT=${MEMORA_INSTALL_DIR:-$(CDPATH='' cd -- "$SELF/../.." && pwd -P)}
+	export ROOT
+	command=$1
+	case $command in update | rollback | backup | restore | start | stop | restart | producer | uninstall) lock ;; esac
+	load_state
+	if [[ $SELF == "$ROOT/releases/"* && $SELF != "$ROOT/releases/$current" ]]; then
+		[[ -f $ROOT/releases/$current/memora && ! -L $ROOT/releases/$current && ! -L $ROOT/releases/$current/memora ]] || die 'Invalid active release launcher'
+		exec "$ROOT/releases/$current/memora" "$@"
+	fi
+	shift
+	case $command in
+	status) compose ps ;;
+	version) jq '{current,previous,project,volume}' "$ROOT/state/deployment.json" ;;
+	logs)
+		[[ $# -eq 0 ]] || die 'logs takes no arguments'
+		compose logs --tail=100
+		;;
+	doctor) doctor ;;
+	update) update_command "$@" ;;
+	backup) backup "$@" ;;
+	restore)
+		restore_verified_stage=''
+		restore "$@"
+		;;
+	rollback) rollback "$@" ;;
+	start)
+		require_safe
+		compose up -d --wait
+		;;
+	restart)
+		require_safe
+		compose restart
+		compose up -d --wait
+		;;
+	stop) compose stop ;;
+	producer)
+		require_safe
+		producer "$@"
+		;;
+	uninstall) uninstall "$@" ;;
+	*) die 'Unknown command; use memora --help' ;;
+	esac
+	;;
+esac

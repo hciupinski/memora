@@ -1,0 +1,35 @@
+{
+  "id": "reading-list",
+  "name": "Reading list",
+  "description": "A small collection of articles and books.",
+  "tags": ["Personal", "Reading"],
+  "messages": [
+    {
+      "version": "1.0",
+      "createSurface": {
+        "surfaceId": "reading-list",
+        "catalogId": "urn:memora:catalog:1.0.0",
+        "components": [
+          { "id": "root", "component": "Column", "children": ["heading", "overview", "list"] },
+          { "id": "heading", "component": "Heading", "text": { "@path": "/heading" } },
+          { "id": "overview", "component": "Card", "children": ["metric", "detail"] },
+          {
+            "id": "metric",
+            "component": "Metric",
+            "label": { "@path": "/label" },
+            "value": { "@path": "/value" }
+          },
+          { "id": "detail", "component": "Text", "text": { "@path": "/detail" } },
+          { "id": "list", "component": "List", "items": { "@path": "/items" } }
+        ],
+        "dataModel": {
+          "heading": "Reading list",
+          "label": "In progress",
+          "value": "3 titles",
+          "detail": "A little reading every day adds up.",
+          "items": ["The shape of ideas", "Notes on attention", "A field guide to curiosity"]
+        }
+      }
+    }
+  ]
+}

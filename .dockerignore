@@ -1,0 +1,14 @@
+.git
+.memora-work
+.superpowers
+node_modules
+.pnpm-store
+.next
+.env*
+!.env.example
+backups
+.deploy-state
+coverage
+playwright-report
+test-results
+*.tsbuildinfo

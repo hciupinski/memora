@@ -1,0 +1,1 @@
+Unmodified A2UI 1.0 schemas from the Apache-2.0 licensed @a2ui/web_core 0.16.1 distribution, https://github.com/a2ui-project/a2ui. See LICENSE and SHA256SUMS. Memora provides its own catalog schema at the referenced catalog URI.

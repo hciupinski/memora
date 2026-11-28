@@ -1,0 +1,90 @@
+name: CI
+on:
+  workflow_call:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:19.0-alpine@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f
+        env:
+          POSTGRES_USER: memora
+          POSTGRES_PASSWORD: development-only
+          POSTGRES_DB: memora_test
+        ports: ['54329:5432']
+        options: >-
+          --health-cmd "pg_isready -U memora -d memora_test"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with: { fetch-depth: 0 }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with: { bun-version: 1.4.5 }
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with: { node-version: '24.11.1' }
+      - run: bun install --frozen-lockfile
+      - name: Check generated validators
+        run: |
+          bun run generate:validators
+          git diff --exit-code -- src/a2ui/validators.generated.js src/a2ui/validators.generated.d.ts
+      - name: Install deployment lint tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y shellcheck shfmt
+          curl -fsSL https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz -o /tmp/actionlint.tar.gz
+          echo '8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  /tmp/actionlint.tar.gz' | sha256sum -c
+          tar -xzf /tmp/actionlint.tar.gz -C /tmp actionlint
+      - name: Check deployment scripts and workflows
+        run: |
+          shellcheck -x deploy/*.sh deploy/memora deploy/lib/*.sh tests/deployment/*.sh
+          shfmt -d deploy/*.sh deploy/memora deploy/lib/*.sh tests/deployment/*.sh
+          /tmp/actionlint
+          bun run test:deployment
+      - name: Validate production Compose
+        env:
+          POSTGRES_ADMIN_PASSWORD: synthetic-admin-password
+          APP_DB_PASSWORD: synthetic-app-password
+          MEMORA_IMAGE: ghcr.io/example/memora@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          OWNER_PASSWORD_HASH: synthetic-hash
+          APP_ORIGIN: http://localhost:3000
+        run: docker compose -f deploy/compose.yaml config --quiet
+      - run: bun run format:check
+      - run: bun run lint
+      - run: bun run typecheck
+      - run: bun run boundaries
+      - run: bun run test
+      - run: bun run test:integration
+        env:
+          TEST_DATABASE_URL: postgres://memora:development-only@127.0.0.1:54329/memora_test
+      - name: Scan repository history for secrets
+        run: docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/src:ro" zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f git /src --redact --no-banner
+      - run: bun audit --audit-level=high
+      - run: bun run build
+      - name: Build production image and exercise disposable Compose recovery
+        run: |
+          docker build -t memora-ci:local .
+          MEMORA_TEST_IMAGE=memora-ci:local bash tests/deployment/docker-smoke.sh
+          MEMORA_TEST_IMAGE=memora-ci:local bash tests/deployment/managed-smoke.sh
+          MEMORA_TEST_IMAGE=memora-ci:local bash tests/deployment/legacy-smoke.sh
+          MEMORA_TEST_IMAGE=memora-ci:local bash tests/deployment/bootstrap-smoke.sh
+      - run: bun run playwright install --with-deps chromium webkit
+      - name: Create isolated end-to-end database
+        run: docker exec ${{ job.services.postgres.id }} createdb -U memora memora_e2e
+      - run: bun run test:e2e
+        env:
+          E2E_DATABASE_URL: postgres://memora:development-only@127.0.0.1:54329/memora_e2e
+  codeql:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: github/codeql-action/init@bf58c2ac1f8060aa73f1225f461c80391348076a
+        with: { languages: javascript-typescript }
+      - uses: github/codeql-action/analyze@bf58c2ac1f8060aa73f1225f461c80391348076a

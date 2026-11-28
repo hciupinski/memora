@@ -1,0 +1,13 @@
+CREATE TABLE IF NOT EXISTS credentials (id text PRIMARY KEY, token_hash text UNIQUE NOT NULL, scopes text[] NOT NULL, revoked_at timestamptz, expires_at timestamptz);
+CREATE TABLE IF NOT EXISTS sessions (token_hash text PRIMARY KEY, expires_at timestamptz NOT NULL);
+CREATE TABLE IF NOT EXISTS surfaces (id text PRIMARY KEY, producer_id text NOT NULL, revision integer NOT NULL, snapshot jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS events (id bigserial PRIMARY KEY, surface_id text NOT NULL, producer_id text NOT NULL, revision integer NOT NULL, type text NOT NULL, actor_id text NOT NULL, created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS idempotency (principal_id text NOT NULL, key text NOT NULL, request_hash text NOT NULL, status integer NOT NULL, response jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (principal_id,key));
+CREATE TABLE IF NOT EXISTS rate_limits (key text PRIMARY KEY, count integer NOT NULL, window_start timestamptz NOT NULL);
+CREATE TABLE IF NOT EXISTS push_subscriptions (endpoint text PRIMARY KEY, subscription jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS preferences (id boolean PRIMARY KEY DEFAULT true CHECK (id), notifications_enabled boolean NOT NULL DEFAULT false);
+CREATE INDEX IF NOT EXISTS events_producer_id_id ON events(producer_id,id);
+CREATE INDEX IF NOT EXISTS events_created_at ON events(created_at);
+CREATE INDEX IF NOT EXISTS idempotency_created_at ON idempotency(created_at);
+CREATE INDEX IF NOT EXISTS sessions_expires_at ON sessions(expires_at);
+CREATE INDEX IF NOT EXISTS rate_limits_window_start ON rate_limits(window_start);

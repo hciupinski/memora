@@ -1,0 +1,194 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  verify:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+      security-events: write
+  preflight:
+    needs: verify
+    if: ${{ !github.event.deleted }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - name: Validate stable tag and source
+        env:
+          VERSION: ${{ github.ref_name }}
+          COMMIT: ${{ github.sha }}
+          REPOSITORY: ${{ github.repository }}
+        run: node scripts/release/cli.mjs preflight "$VERSION" "$COMMIT" "$REPOSITORY"
+  image:
+    needs: preflight
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Normalize registry name
+        id: image
+        env:
+          REPOSITORY: ${{ github.repository }}
+        run: echo "name=ghcr.io/${REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+      - name: Build staging image with provenance and SBOM
+        id: build
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8
+        with:
+          context: .
+          platforms: linux/${{ matrix.arch }}
+          push: true
+          tags: ${{ steps.image.outputs.name }}:staging-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.arch }}
+          provenance: mode=max
+          sbom: true
+          build-args: |
+            MEMORA_VERSION=${{ github.ref_name }}
+            MEMORA_CHANNEL=stable
+            MEMORA_COMMIT=${{ github.sha }}
+            MEMORA_RELEASE_SOURCE=${{ github.repository }}
+      - name: Scan the exact staging digest
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}@${{ steps.build.outputs.digest }}
+        run: |
+          docker pull "$IMAGE"
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed=false "$IMAGE"
+
+      - name: Record scanned digest
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          mkdir -p scanned
+          printf '%s' "$DIGEST" > "scanned/$ARCH"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: scanned-${{ matrix.arch }}
+          path: scanned/${{ matrix.arch }}
+          retention-days: 1
+  publish:
+    needs: image
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      packages: write
+      attestations: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: scanned-*
+          path: scanned
+          merge-multiple: true
+      - name: Assemble and verify scanned index
+        id: index
+        env:
+          REPOSITORY: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${REPOSITORY,,}"
+          amd=$(cat scanned/amd64)
+          arm=$(cat scanned/arm64)
+          [[ "$amd" =~ ^sha256:[0-9a-f]{64}$ && "$arm" =~ ^sha256:[0-9a-f]{64}$ ]]
+          docker buildx imagetools inspect --raw "$image@$amd" > scanned/amd.json
+          docker buildx imagetools inspect --raw "$image@$arm" > scanned/arm.json
+          docker buildx imagetools create --metadata-file scanned/index-metadata.json -t "$image:staging-index-$RUN_ID-$RUN_ATTEMPT" "$image@$amd" "$image@$arm"
+          digest=$(jq -er '."containerimage.descriptor".digest | select(test("^sha256:[a-f0-9]{64}$"))' scanned/index-metadata.json)
+          docker buildx imagetools inspect --raw "$image@$digest" > scanned/index.json
+          node scripts/release/cli.mjs validate-index scanned/amd.json scanned/arm.json scanned/index.json
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      - name: Generate SPDX SBOM from scanned amd64 image
+        env:
+          IMAGE: ${{ steps.index.outputs.image }}
+        run: |
+          set -euo pipefail
+          amd=$(cat scanned/amd64)
+          docker pull "$IMAGE@$amd"
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb image --format spdx-json "$IMAGE@$amd" > scanned/sbom.spdx.json
+      - name: Generate release assets
+        env:
+          VERSION: ${{ github.ref_name }}
+          COMMIT: ${{ github.sha }}
+          REPOSITORY: ${{ github.repository }}
+          DIGEST: ${{ steps.index.outputs.digest }}
+        run: node scripts/release/cli.mjs assets release-assets "$VERSION" "$COMMIT" "$REPOSITORY" "$DIGEST" scanned/sbom.spdx.json
+      - name: Attest downloadable assets
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: release-assets/*
+      - name: Attest immutable image index
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ steps.index.outputs.image }}
+          subject-digest: ${{ steps.index.outputs.digest }}
+          push-to-registry: true
+      - name: Wait for anonymous access to verified image
+        env:
+          IMAGE: ${{ steps.index.outputs.image }}
+          DIGEST: ${{ steps.index.outputs.digest }}
+        run: node scripts/release/anonymous-gate.mjs "$IMAGE" "$DIGEST"
+      - name: Create draft and verify uploaded assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          # Refuse existing releases, including drafts; an operator must inspect a failed run.
+          if gh release view "$VERSION" >/dev/null 2>&1; then echo 'Release already exists; refusing overwrite' >&2; exit 1; fi
+          gh release create "$VERSION" --verify-tag --draft --generate-notes release-assets/*
+          release_id=$(gh release view "$VERSION" --json databaseId --jq .databaseId)
+          [[ "$release_id" =~ ^[0-9]+$ ]]
+          gh api "repos/$GH_REPO/releases/$release_id" > scanned/release.json
+          for file in release-assets/*; do
+            name=${file##*/}
+            expected="sha256:$(sha256sum "$file" | cut -d' ' -f1)"
+            actual=$(jq -er --arg name "$name" '.assets | map(select(.name == $name)) | if length == 1 then .[0].digest else empty end' scanned/release.json)
+            [[ "$actual" == "$expected" ]]
+            jq -e --arg name "$name" '.assets | map(select(.name == $name and .state == "uploaded" and .size > 0)) | length == 1' scanned/release.json >/dev/null
+          done
+          [[ $(jq '.assets | length' scanned/release.json) == 7 ]]
+          [[ $(jq -r '.draft' scanned/release.json) == true ]]
+      - name: Publish tags and complete release
+        env:
+          IMAGE: ${{ steps.index.outputs.image }}
+          DIGEST: ${{ steps.index.outputs.digest }}
+          COMMIT: ${{ github.sha }}
+          VERSION: ${{ github.ref_name }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          docker buildx imagetools create -t "$IMAGE:sha-$COMMIT" -t "$IMAGE:$VERSION" "$IMAGE@$DIGEST"
+          for tag in "$VERSION" "sha-$COMMIT"; do
+            resolved=$(docker buildx imagetools inspect "$IMAGE:$tag" | awk '$1 == "Digest:" { print $2; exit }')
+            [[ "$resolved" == "$DIGEST" ]] || { echo "Tag $tag does not resolve to the verified index" >&2; exit 1; }
+          done
+          gh release edit "$VERSION" --draft=false

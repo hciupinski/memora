@@ -1,0 +1,11 @@
+{
+  "messages": [
+    {
+      "version": "1.0",
+      "updateComponents": {
+        "surfaceId": "reading-list",
+        "components": [{ "id": "heading", "component": "Heading", "text": "Reading list updated" }]
+      }
+    }
+  ]
+}

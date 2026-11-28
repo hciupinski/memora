@@ -1,0 +1,8 @@
+{
+  "messages": [
+    {
+      "version": "1.0",
+      "updateDataModel": { "surfaceId": "reading-list", "path": "/value", "value": "4 titles" }
+    }
+  ]
+}

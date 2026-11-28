@@ -1,0 +1,13 @@
+.next
+node_modules
+.pnpm-store
+bun.lock
+.memora-work
+.superpowers
+playwright-report
+test-results
+public/icons
+next-env.d.ts
+coverage
+src/a2ui/validators.generated.*
+src/a2ui/schemas/*.json
