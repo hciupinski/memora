@@ -94,10 +94,10 @@ if [[ -z $origin ]]; then if [[ $port == 80 ]]; then origin=http://localhost; el
 	echo 'Invalid repository' >&2
 	exit 1
 }
-[[ $source_repo == @* || $source_repo == "$repo" ]] && [[ $source_version == @* || $source_version == "$version" ]] || {
+if ! { [[ $source_repo == @* || $source_repo == "$repo" ]] && [[ $source_version == @* || $source_version == "$version" ]]; }; then
 	echo 'Installer is pinned to a different release' >&2
 	exit 1
-}
+fi
 [[ $dir == /* && $dir != / && $dir != *'/../'* && $dir != */.. && $dir != *'/./'* && $dir != */. && $dir != *'//'* ]] || {
 	echo 'Install directory must be an absolute canonical path' >&2
 	exit 1

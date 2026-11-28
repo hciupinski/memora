@@ -124,7 +124,9 @@ discover_release() {
 		[[ $(jq 'length' "$file") == 100 ]] || break
 	done
 	[[ $page != 10 || $(jq 'length' "$file") != 100 ]] || return 1
-	((found)) && printf '%s\n' "$best" || true
+	if ((found)); then
+		printf '%s\n' "$best" || true
+	fi
 }
 write_update_journal() {
 	local target=$1 target_image=$2 phase=$3 checkpoint=$4

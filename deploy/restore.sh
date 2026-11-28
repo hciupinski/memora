@@ -2,10 +2,10 @@
 set -eu
 # shellcheck source=deploy/common.sh
 . "$(dirname "$0")/common.sh"
-[ "${1:-}" = '--confirm' ] && [ -f "${2:-}" ] || {
+if [ "${1:-}" != '--confirm' ] || [ ! -f "${2:-}" ]; then
 	echo 'Usage: restore.sh --confirm /path/to/backup.dump (target database must be empty)' >&2
 	exit 1
-}
+fi
 backup=$(cd "$(dirname "$2")" && pwd)/$(basename "$2")
 compose up -d --wait postgres
 compose stop app
