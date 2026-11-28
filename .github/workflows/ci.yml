@@ -85,6 +85,6 @@ jobs:
       security-events: write
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-      - uses: github/codeql-action/init@bf58c2ac1f8060aa73f1225f461c80391348076a
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934
         with: { languages: javascript-typescript }
       - uses: github/codeql-action/analyze@bf58c2ac1f8060aa73f1225f461c80391348076a
