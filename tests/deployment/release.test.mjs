@@ -165,3 +165,17 @@ test('draft verification resolves the release by ID, not the published-only tag 
   assert.match(workflow, /repos\/\$GH_REPO\/releases\/\$release_id/);
   assert.doesNotMatch(workflow, /repos\/\$GH_REPO\/releases\/tags\//);
 });
+
+test('tag digest inspection consumes the producer output and keeps the first digest', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { spawnSync } = await import('node:child_process');
+  const workflow = await readFile('.github/workflows/release.yml', 'utf8');
+  const expression = workflow.match(/awk '([^']+)'/);
+  assert.ok(expression, 'workflow must extract a digest');
+  const script = `set -e -o pipefail
+producer() { printf 'Digest: sha256:first\\n'; head -c 1048576 /dev/zero | tr '\\000' x; printf '\\nDigest: sha256:second\\n'; }
+result=$(producer | awk '${expression[1]}')
+[[ $result == sha256:first ]]`;
+  const result = spawnSync('bash', ['-c', script], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+});

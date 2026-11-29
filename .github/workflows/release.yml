@@ -188,7 +188,7 @@ jobs:
           set -euo pipefail
           docker buildx imagetools create -t "$IMAGE:sha-$COMMIT" -t "$IMAGE:$VERSION" "$IMAGE@$DIGEST"
           for tag in "$VERSION" "sha-$COMMIT"; do
-            resolved=$(docker buildx imagetools inspect "$IMAGE:$tag" | awk '$1 == "Digest:" { print $2; exit }')
+            resolved=$(docker buildx imagetools inspect "$IMAGE:$tag" | awk '$1 == "Digest:" && !found { print $2; found = 1 }')
             [[ "$resolved" == "$DIGEST" ]] || { echo "Tag $tag does not resolve to the verified index" >&2; exit 1; }
           done
           gh release edit "$VERSION" --draft=false
