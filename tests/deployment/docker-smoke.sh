@@ -21,6 +21,7 @@ cleanup() {
 }
 trap cleanup EXIT
 cp deploy/compose.yaml deploy/init-db.sh "$work/"
+chmod 755 "$work/init-db.sh"
 password=$(openssl rand -base64 24)
 hash=$(printf '%s' "$password" | docker run --rm -i --entrypoint node "$image" scripts/credentials.mjs password-stdin)
 pub=
