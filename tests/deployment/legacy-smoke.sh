@@ -50,8 +50,8 @@ cleanup() {
 }
 trap cleanup EXIT
 port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')
-git show HEAD:deploy/compose.yaml | sed "s/127.0.0.1:3000:3000/127.0.0.1:$port:3000/" >"$work/legacy/deploy/compose.yaml"
-git show HEAD:deploy/init-db.sh >"$work/legacy/deploy/init-db.sh"
+sed "s/127.0.0.1:3000:3000/127.0.0.1:$port:3000/" tests/deployment/fixtures/legacy/compose.yaml >"$work/legacy/deploy/compose.yaml"
+cp tests/deployment/fixtures/legacy/init-db.sh "$work/legacy/deploy/init-db.sh"
 chmod 755 "$work/legacy/deploy/init-db.sh"
 printf '%s' 'synthetic legacy password 123' >"$work/password"
 hash=$(docker run --rm -i --entrypoint node "$image" scripts/credentials.mjs password-stdin <"$work/password")
@@ -75,6 +75,10 @@ done
 }
 c run --rm --no-deps app node scripts/db-migrate.mjs
 c up -d --wait app
+[[ $(c port app 3000) == "127.0.0.1:$port" ]] || {
+	echo 'Legacy fixture did not bind the selected loopback port' >&2
+	exit 1
+}
 c run --rm --no-deps app node scripts/credentials.mjs create legacy-producer >/dev/null
 version=v$(node -p 'require("./package.json").version')
 printf '%s\n' '{"spdxVersion":"SPDX-2.3"}' >"$work/sbom.json"

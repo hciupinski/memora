@@ -41,8 +41,8 @@ jobs:
           tar -xzf /tmp/actionlint.tar.gz -C /tmp actionlint
       - name: Check deployment scripts and workflows
         run: |
-          shellcheck -x deploy/*.sh deploy/memora deploy/lib/*.sh tests/deployment/*.sh
-          shfmt -d deploy/*.sh deploy/memora deploy/lib/*.sh tests/deployment/*.sh
+          shellcheck -x deploy/*.sh deploy/memora deploy/lib/*.sh tests/deployment/*.sh tests/deployment/fixtures/legacy/*.sh
+          shfmt -d deploy/*.sh deploy/memora deploy/lib/*.sh tests/deployment/*.sh tests/deployment/fixtures/legacy/*.sh
           /tmp/actionlint
           bun run test:deployment
       - name: Validate production Compose
