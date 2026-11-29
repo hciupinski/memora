@@ -8,6 +8,7 @@ import {
   rmSync,
   readdirSync,
   truncateSync,
+  symlinkSync,
 } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -132,7 +133,13 @@ test('preflight fails on missing Docker, unavailable daemon, low disk and occupi
   const f = fixture();
   try {
     rmSync(`${f.bin}/docker`);
-    assert.match(f.run().stderr, /missing required tool: docker/i);
+    symlinkSync('/bin/bash', `${f.bin}/bash`);
+    for (const tool of ['jq', 'curl', 'openssl'])
+      writeFileSync(`${f.bin}/${tool}`, '#!/bin/bash\nexit 0\n', { mode: 0o755 });
+    const result = f.run({ PATH: f.bin });
+    assert.equal(result.error, undefined);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /missing required tool: docker/i);
   } finally {
     f.close();
   }
