@@ -5,14 +5,18 @@ import { readFileSync } from 'node:fs';
 const ci = readFileSync('.github/workflows/ci.yml', 'utf8');
 
 test('Playwright runs only when explicitly requested in the reusable or manual CI workflow', () => {
-  assert.match(
-    ci,
-    /workflow_call:\s*\n\s*inputs:\s*\n\s*run_playwright:\s*\n(?:\s*[^\n]+\n)*?\s*default:\s*false/,
-  );
-  assert.match(
-    ci,
-    /workflow_dispatch:\s*\n\s*inputs:\s*\n\s*run_playwright:\s*\n(?:\s*[^\n]+\n)*?\s*default:\s*false/,
-  );
+  for (const [section, next] of [
+    ['workflow_call', 'workflow_dispatch'],
+    ['workflow_dispatch', 'push'],
+  ]) {
+    const begin = ci.indexOf(`  ${section}:\n`);
+    const end = ci.indexOf(`  ${next}:`, begin + 1);
+    assert.ok(begin >= 0 && end > begin, `${section} must exist`);
+    const input = ci.slice(begin, end);
+    assert.ok(input.includes('      run_playwright:\n'));
+    assert.ok(input.includes('        default: false\n'));
+    assert.ok(input.includes('        type: boolean\n'));
+  }
   for (const command of [
     'bun run playwright install --with-deps chromium webkit',
     'createdb -U memora memora_e2e',
@@ -24,11 +28,10 @@ test('Playwright runs only when explicitly requested in the reusable or manual C
       .split('\n')
       .slice(Math.max(0, line - 5), line)
       .join('\n');
-    assert.match(
-      prefix,
-      /if:\s*\$\{\{ inputs\.run_playwright == true \}\}/,
+    assert.ok(
+      prefix.includes('if: ${{ inputs.run_playwright == true }}'),
       `${command} must be opt-in`,
     );
   }
-  assert.match(ci, /Playwright E2E tests were not run/);
+  assert.ok(ci.includes('Playwright E2E tests were not run'));
 });
