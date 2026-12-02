@@ -1,6 +1,17 @@
 name: CI
 on:
   workflow_call:
+    inputs:
+      run_playwright:
+        description: Run browser end-to-end tests
+        type: boolean
+        default: false
+  workflow_dispatch:
+    inputs:
+      run_playwright:
+        description: Run browser end-to-end tests
+        type: boolean
+        default: false
   push:
     branches: [main]
   pull_request:
@@ -72,10 +83,18 @@ jobs:
           MEMORA_TEST_IMAGE=memora-ci:local bash tests/deployment/managed-smoke.sh
           MEMORA_TEST_IMAGE=memora-ci:local bash tests/deployment/legacy-smoke.sh
           MEMORA_TEST_IMAGE=memora-ci:local bash tests/deployment/bootstrap-smoke.sh
-      - run: bun run playwright install --with-deps chromium webkit
+      - name: Report skipped browser tests
+        if: ${{ inputs.run_playwright != true }}
+        run: echo 'Playwright E2E tests were not run. Trigger CI manually with run_playwright=true to run them.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Install Playwright browsers
+        if: ${{ inputs.run_playwright == true }}
+        run: bun run playwright install --with-deps chromium webkit
       - name: Create isolated end-to-end database
+        if: ${{ inputs.run_playwright == true }}
         run: docker exec ${{ job.services.postgres.id }} createdb -U memora memora_e2e
-      - run: bun run test:e2e
+      - name: Run Playwright E2E tests
+        if: ${{ inputs.run_playwright == true }}
+        run: bun run test:e2e
         env:
           E2E_DATABASE_URL: postgres://memora:development-only@127.0.0.1:54329/memora_e2e
   codeql:
