@@ -26,7 +26,7 @@ async function login(page: Page) {
   await page.goto('/');
   await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { name: /Welcome to Memora/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Your home' })).toBeVisible();
 }
 async function publish(request: APIRequestContext) {
   const original = demoPublications[0];
@@ -70,7 +70,7 @@ test('publication, live updates, offline recovery, navigation and logout', async
   });
   const { id, name } = await publish(request);
   await login(page);
-  await page.getByRole('button', { name: 'Workspace', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Channels', exact: true }).first().click();
   await page.getByPlaceholder('Search your workspace...').fill(name);
   const card = page.getByRole('button', { name: new RegExp(name) });
   await expect(card).toBeVisible();
@@ -171,6 +171,10 @@ test('workspace screenshots and mobile layout', async ({ page }, info) => {
   await expect(page.getByRole('navigation', { name: 'Main navigation' }).last()).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: 'docs/screenshots/workspace-mobile.png', fullPage: true });
+  await page.getByRole('button', { name: 'Settings', exact: true }).last().click();
+  await page.getByRole('button', { name: 'Use dark mode' }).click();
+  await page.getByRole('button', { name: 'Home', exact: true }).last().click();
+  await page.screenshot({ path: info.outputPath('workspace-mobile-dark.png'), fullPage: true });
 });
 
 test.describe('cross-tab session invalidation', () => {
@@ -197,7 +201,7 @@ test.describe('cross-tab session invalidation', () => {
     });
     await page.reload({ waitUntil: 'domcontentloaded' });
     await requested;
-    await expect(page.getByRole('heading', { name: /Welcome to Memora/ })).toBeVisible({
+    await expect(page.getByRole('heading', { name: 'Your home' })).toBeVisible({
       timeout: 5000,
     });
     await expect(page.getByText(/Checking your session/)).toBeVisible();
@@ -211,7 +215,7 @@ test.describe('cross-tab session invalidation', () => {
     await login(page);
     const other = await context.newPage();
     await other.goto('/');
-    await expect(other.getByRole('heading', { name: /Welcome to Memora/ })).toBeVisible();
+    await expect(other.getByRole('heading', { name: 'Your home' })).toBeVisible();
     let release!: () => void;
     let started!: () => void;
     const gate = new Promise<void>((resolve) => {
@@ -232,7 +236,7 @@ test.describe('cross-tab session invalidation', () => {
     await page.getByRole('button', { name: 'Sign out' }).click();
     await expect(other.getByRole('heading', { name: 'Welcome back.' })).toBeVisible();
     release();
-    await expect(other.getByRole('heading', { name: /Welcome to Memora/ })).not.toBeVisible();
+    await expect(other.getByRole('heading', { name: 'Your home' })).not.toBeVisible();
     expect(
       await other.evaluate(async () => {
         const db = await new Promise<IDBDatabase>((resolve) => {
@@ -262,7 +266,7 @@ test('expired session is cleared on reconciliation', async ({ page, context }) =
     await expect(loginHeading).toBeVisible({ timeout: 1_000 });
   }).toPass({ timeout: 10_000 });
   await expect(loginHeading).toBeVisible();
-  await expect(page.getByRole('heading', { name: /Welcome to Memora/ })).not.toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Your home' })).not.toBeVisible();
   expect(
     await page.evaluate(async () => {
       const db = await new Promise<IDBDatabase>((resolve, reject) => {
@@ -293,7 +297,7 @@ test('an installed replacement worker activates and reloads an open client', asy
       await navigator.serviceWorker.ready;
     });
     await page.reload();
-    await expect(page.getByRole('heading', { name: /Welcome to Memora/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Your home' })).toBeVisible();
     expect(await page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
     await writeFile(
       workerPath,
@@ -313,7 +317,7 @@ test('an installed replacement worker activates and reloads an open client', asy
       .poll(() => page.evaluate(() => caches.keys()), { timeout: 10000 })
       .toContain(marker);
     await navigation;
-    await expect(page.getByRole('heading', { name: /Welcome to Memora/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Your home' })).toBeVisible();
   } finally {
     await writeFile(workerPath, original);
   }

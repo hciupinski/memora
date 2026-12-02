@@ -2,29 +2,25 @@
 
 import {
   ArrowClockwise,
-  ArrowRight,
   Bell,
   BookOpen,
-  Check,
   CirclesFour,
   Gear,
   House,
   MagnifyingGlass,
-  PushPin as Pin,
   SquaresFour,
   WifiSlash,
   X,
 } from '@phosphor-icons/react';
-import { SurfaceDetail, SurfaceGrid, time } from './workspace-surfaces';
+import { SurfaceDetail, SurfaceGrid, ChannelHome, time } from './workspace-surfaces';
 import { SettingsPanel, NotificationsPanel } from './workspace-panels';
 import { WorkspaceDialogs } from './workspace-dialogs';
 import { LoginPanel } from './workspace-login';
-import { sortSurfaces } from '../client/sync';
 import { useWorkspace, type Tab } from '../client/use-workspace';
 
 const tabs: { id: Tab; label: string; icon: typeof House }[] = [
   { id: 'home', label: 'Home', icon: House },
-  { id: 'workspace', label: 'Workspace', icon: SquaresFour },
+  { id: 'workspace', label: 'Channels', icon: SquaresFour },
   { id: 'notifications', label: 'Notifications', icon: Bell },
   { id: 'settings', label: 'Settings', icon: Gear },
 ];
@@ -112,7 +108,7 @@ export function Workspace() {
           </div>
           <div className="connection">
             <span className={online ? 'status-dot' : 'status-dot offline'} />
-            {online ? 'Workspace synced' : 'Offline view'}
+            {online ? 'Workspace synced' : 'Offline view - data may be out of date'}
           </div>
         </div>
       </aside>
@@ -126,7 +122,8 @@ export function Workspace() {
           <div className="top-actions">
             <span className="sync-label">
               <span className={online ? 'status-dot' : 'status-dot offline'} />
-              {online ? 'Up to date' : 'Offline'}
+              {online ? 'Up to date' : 'Offline - saved copy'}
+              {syncedAt ? ` · Last synced ${time(syncedAt)}` : ''}
             </span>
             <button
               className="icon-button"
@@ -199,75 +196,16 @@ export function Workspace() {
           ) : (
             <>
               {tab === 'home' ? (
-                <>
-                  <div className="welcome">
-                    <div>
-                      <div className="eyebrow">A LITTLE SPACE OF YOUR OWN</div>
-                      <h1>
-                        Welcome to Memora<span className="period">.</span>
-                      </h1>
-                      <p>Everything you need, right where you left it.</p>
-                    </div>
-                    <div className="welcome-art" aria-hidden="true">
-                      <span />
-                      <span />
-                      <span />
-                    </div>
-                  </div>
-                  <div className="overview">
-                    <div>
-                      <span className="overview-icon">
-                        <SquaresFour size={21} />
-                      </span>
-                      <div>
-                        <strong>{surfaces.length}</strong>
-                        <p>Surfaces in your workspace</p>
-                      </div>
-                    </div>
-                    <div>
-                      <span className="overview-icon">
-                        <Pin size={21} />
-                      </span>
-                      <div>
-                        <strong>{surfaces.filter((s) => s.pinned).length}</strong>
-                        <p>Pinned for easy access</p>
-                      </div>
-                    </div>
-                    <div>
-                      <span className="overview-icon">
-                        <Check size={21} />
-                      </span>
-                      <div>
-                        <strong>{online ? 'Synced' : 'Offline'}</strong>
-                        <p>
-                          {syncedAt ? `Last checked ${time(syncedAt)}` : 'Waiting for a connection'}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="section-heading">
-                    <div>
-                      <div className="eyebrow">PICK UP WHERE YOU LEFT OFF</div>
-                      <h2>Recent surfaces</h2>
-                      <p>Your latest updates, gathered here.</p>
-                    </div>
-                    <button className="text-button" onClick={() => go('workspace')}>
-                      View workspace <ArrowRight size={17} />
-                    </button>
-                  </div>
-                </>
+                <ChannelHome surfaces={surfaces} query={query} onQuery={setQuery} onOpen={open} />
               ) : (
                 <>
                   <div className="page-heading">
                     <div>
-                      <div className="eyebrow">EVERYTHING IN ONE PLACE</div>
-                      <h1>
-                        Your workspace<span className="period">.</span>
-                      </h1>
-                      <p>Find and revisit the surfaces you’ve saved.</p>
+                      <h1>Your channels</h1>
+                      <p>Find and revisit your channels.</p>
                     </div>
                     <span className="count-pill">
-                      {surfaces.length} {surfaces.length === 1 ? 'surface' : 'surfaces'}
+                      {surfaces.length} {surfaces.length === 1 ? 'channel' : 'channels'}
                     </span>
                   </div>
                   <div className="filters">
@@ -292,7 +230,7 @@ export function Workspace() {
                   </div>
                 </>
               )}
-              {surfaces.length === 0 ? (
+              {tab === 'home' ? null : surfaces.length === 0 ? (
                 <div className="empty">
                   <span className="empty-icon">
                     <SquaresFour size={27} />
@@ -306,10 +244,7 @@ export function Workspace() {
                   <p>Try another search or tag.</p>
                 </div>
               ) : (
-                <SurfaceGrid
-                  surfaces={tab === 'home' ? sortSurfaces(surfaces).slice(0, 6) : filtered}
-                  onOpen={open}
-                />
+                <SurfaceGrid surfaces={filtered} onOpen={open} />
               )}
             </>
           )}

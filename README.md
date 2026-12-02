@@ -4,9 +4,9 @@
 
 Memora is a self-hosted workspace for persistent, generated interfaces. External producers publish A2UI documents through an authenticated API; you can revisit surfaces and update their data without rebuilding their layouts. No AI service or API key is required.
 
-- Organize surfaces with search, tags and pins; update or delete them when needed.
+- Open channels from the home screen and organize surfaces with search, tags and pins; update or delete them when needed.
 - Render a constrained catalog of components, including tables, charts and local form controls.
-- Use the installable PWA, offline presentation cache, synchronization and optional Web Push.
+- Use the installable PWA, offline presentation cache, synchronization and optional Web Push. Notifications are delivered by the device; Memora does not store a notification inbox.
 - Store authoritative data in PostgreSQL and manage access with owner sessions and scoped producer credentials.
 
 ## Install on a VPS

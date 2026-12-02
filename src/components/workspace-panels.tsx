@@ -141,7 +141,7 @@ export function NotificationsPanel({
     <section className="settings-page">
       <div className="eyebrow">STAY IN THE LOOP</div>
       <h1>Notifications</h1>
-      <p className="lead">Choose whether Memora can let you know when something changes.</p>
+      <p className="lead">Manage notifications for your channels.</p>
       <div className="settings-group">
         <div className="setting-row">
           <div>
@@ -161,6 +161,7 @@ export function NotificationsPanel({
           </button>
         </div>
       </div>
+      <p className="hint">Memora does not store a notification inbox.</p>
       <p className="hint">On iOS, add Memora to your Home Screen before enabling notifications.</p>
     </section>
   );

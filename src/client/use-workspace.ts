@@ -334,7 +334,6 @@ export function useWorkspace() {
   };
   const open = (surface: SurfaceSnapshot) => {
     setSelected(surface.id);
-    setTab('workspace');
     setEditing(false);
   };
   const allTags = Array.from(new Set(surfaces.flatMap((surface) => surface.tags))).sort();
