@@ -45,6 +45,8 @@ bun run dev
 
 Open [localhost:3000](http://127.0.0.1:3000). Setup creates an ignored `.env` with the local-only password `memora-development-only`, without overwriting an existing environment. Seeded examples use synthetic data.
 
+Type checking uses TypeScript 7 via `bun run typecheck`, including during production builds. TypeScript 7.0 does not provide the compiler API required by ESLint and Next.js, so those tools use the separately pinned TypeScript 6 compatibility package until they support the new API. Keep both packages in mind when reviewing dependency updates.
+
 Create a producer credential with `bun run credentials create example-producer read,publish,notify`; the token is shown once. The [API guide](docs/api.md) and [examples](examples/README.md) show how to publish and update surfaces. See [CONTRIBUTING.md](CONTRIBUTING.md) for development and testing instructions.
 
 Memora supports the official A2UI 1.0 wire format with a constrained catalog. It does not run arbitrary HTML, scripts, remote resources or backend actions from documents. See [A2UI compatibility](docs/a2ui.md), [security](SECURITY.md), and [verification](docs/verification.md) for details and limitations. Memora is intended as a single-owner workspace.
