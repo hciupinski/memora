@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "node scripts/build-service-worker.mjs && next dev --hostname 127.0.0.1",
-    "build": "bun run generate:validators && next build && node scripts/build-operations.mjs",
+    "build": "bun run generate:validators && bun run typecheck && next build && node scripts/build-operations.mjs",
     "start": "next start --hostname 0.0.0.0",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
@@ -56,6 +56,7 @@
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@types/web-push": "3.6.4",
+    "@typescript/native": "npm:typescript@7.0.2",
     "esbuild": "0.28.2",
     "eslint": "10.15.0",
     "jsdom": "31.0.1",
@@ -63,7 +64,7 @@
     "sharp": "0.35.5",
     "tailwindcss": "4.3.5",
     "tsx": "4.23.15",
-    "typescript": "7.0.2",
+    "typescript": "npm:@typescript/typescript6@6.0.2",
     "typescript-eslint": "8.74.0",
     "vitest": "5.1.2"
   },
