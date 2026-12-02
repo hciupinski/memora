@@ -17,7 +17,8 @@ ENV MEMORA_VERSION=${MEMORA_VERSION} MEMORA_CHANNEL=${MEMORA_CHANNEL} MEMORA_COM
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
 WORKDIR /app
 # The runtime does not need package managers; omit their unused dependencies.
-RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn* \
+RUN apk upgrade --no-cache \
+    && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn* \
     && rm -f /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg \
     && addgroup -S -g 10001 memora && adduser -S -D -H -u 10001 -G memora memora
 COPY --from=build --chown=10001:10001 /app/.next/standalone ./
