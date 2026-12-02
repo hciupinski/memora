@@ -155,7 +155,7 @@ test('interrupted install retries without regenerating owner or database secrets
   writeFileSync(join(bin, 'flock'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   writeFileSync(
     join(bin, 'docker'),
-    `#!/bin/sh\ncase "$*" in\n *'version --format'*) echo 28.0.0;;\n *'info --format'*) echo amd64;;\n *'volume inspect'*) name="$3"; echo "\${name%_postgres-data}:postgres-data";;\n *psql*) echo '1|0|memora_app|memora_app';;\n *password-stdin*) echo scrypt:${'c'.repeat(32)}:${'d'.repeat(128)};;\n *vapid.mjs*) printf 'VAPID_PUBLIC_KEY=abc\\nVAPID_PRIVATE_KEY=def\\n';;\n *db-migrate.mjs*) if [ ! -e '${base}/ready' ]; then exit 1; fi;;\n esac\n`,
+    `#!/bin/sh\ncase "$*" in\n *'version --format'*) echo 28.0.0;;\n *'info --format'*) echo amd64;;\n *'volume inspect'*) name="$3"; echo "\${name%_postgres-data}:postgres-data";;\n *psql*) echo '1|0|memora_app|memora_app';;\n *password-stdin*) echo scrypt:${'c'.repeat(32)}:${'d'.repeat(128)};;\n *vapid.mjs*) printf 'VAPID_PUBLIC_KEY=abc\\nVAPID_PRIVATE_KEY=def\\n';;\n *db-migrate.mjs*) if [ ! -e "$(dirname "$0")/../ready" ]; then exit 1; fi;;\n esac\n`,
     { mode: 0o755 },
   );
   const release = join(base, 'bundle');
@@ -218,9 +218,13 @@ test('default uninstall removes containers without deleting volumes', () => {
     `POSTGRES_ADMIN_PASSWORD=${'a'.repeat(64)}\nAPP_DB_PASSWORD=${'b'.repeat(64)}\nOWNER_PASSWORD_HASH=scrypt:${'c'.repeat(32)}:${'d'.repeat(128)}\nAPP_ORIGIN=http://localhost:3000\nAPP_BIND_ADDRESS=127.0.0.1\nAPP_PORT=3000\nVAPID_PUBLIC_KEY=abc\nVAPID_PRIVATE_KEY=def\nVAPID_SUBJECT=\n`,
   );
   writeFileSync(join(bin, 'flock'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
-  writeFileSync(join(bin, 'docker'), `#!/bin/sh\nprintf '%s\\n' "$*" > '${root}/docker-args'\n`, {
-    mode: 0o755,
-  });
+  writeFileSync(
+    join(bin, 'docker'),
+    `#!/bin/sh\nprintf '%s\\n' "$*" > "$(dirname "$0")/../docker-args"\n`,
+    {
+      mode: 0o755,
+    },
+  );
   const result = run(cli, ['uninstall'], {
     env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, MEMORA_INSTALL_DIR: root },
   });
@@ -236,11 +240,9 @@ test('configuration accepts a safe VAPID contact and rejects shell interpolation
   const content = `POSTGRES_ADMIN_PASSWORD=${'a'.repeat(64)}\nAPP_DB_PASSWORD=${'b'.repeat(64)}\nOWNER_PASSWORD_HASH=scrypt:${'c'.repeat(32)}:${'d'.repeat(128)}\nAPP_ORIGIN=http://localhost:3000\nAPP_BIND_ADDRESS=127.0.0.1\nAPP_PORT=3000\nVAPID_PUBLIC_KEY=abc\nVAPID_PRIVATE_KEY=def\nVAPID_SUBJECT=mailto:ops@example.org\n`;
   writeFileSync(path, content);
   const validate = () =>
-    spawnSync(
-      'bash',
-      ['-c', 'source "$1"; validate_env "$2"', 'bash', resolve('deploy/lib/common.sh'), path],
-      { encoding: 'utf8' },
-    );
+    spawnSync('bash', ['-c', 'source ./deploy/lib/common.sh; validate_env "$1"', 'bash', path], {
+      encoding: 'utf8',
+    });
   assert.equal(validate().status, 0);
   writeFileSync(path, content.replace('mailto:ops@example.org', '$(touch /tmp/nope)'));
   assert.notEqual(validate().status, 0);
@@ -284,11 +286,9 @@ test('configuration rejects public HTTP and insecure non-loopback bindings', () 
   const path = join(root, 'env');
   const content = `POSTGRES_ADMIN_PASSWORD=${'a'.repeat(64)}\nAPP_DB_PASSWORD=${'b'.repeat(64)}\nOWNER_PASSWORD_HASH=scrypt:${'c'.repeat(32)}:${'d'.repeat(128)}\nAPP_ORIGIN=http://localhost:3000\nAPP_BIND_ADDRESS=127.0.0.1\nAPP_PORT=3000\nVAPID_PUBLIC_KEY=abc\nVAPID_PRIVATE_KEY=def\nVAPID_SUBJECT=\n`;
   const validate = () =>
-    spawnSync(
-      'bash',
-      ['-c', 'source "$1"; validate_env "$2"', 'bash', resolve('deploy/lib/common.sh'), path],
-      { encoding: 'utf8' },
-    );
+    spawnSync('bash', ['-c', 'source ./deploy/lib/common.sh; validate_env "$1"', 'bash', path], {
+      encoding: 'utf8',
+    });
   writeFileSync(path, content.replace('localhost:3000', 'localhost.evil:3000'));
   assert.notEqual(validate().status, 0);
   writeFileSync(path, content.replace('APP_BIND_ADDRESS=127.0.0.1', 'APP_BIND_ADDRESS=0.0.0.0'));
@@ -374,12 +374,16 @@ test('mutating commands reload deployment state after acquiring the operation lo
   );
   writeFileSync(
     join(bin, 'flock'),
-    `#!/bin/sh\nif [ "$1" = -n ]; then jq '.current.version="v1.2.4"' '${state}' > '${state}.tmp' && mv '${state}.tmp' '${state}'; fi\nexit 0\n`,
+    `#!/bin/sh\nif [ "$1" = -n ]; then jq '.current.version="v1.2.4"' "$(dirname "$0")/../state/deployment.json" > "$(dirname "$0")/../state/deployment.json.tmp" && mv "$(dirname "$0")/../state/deployment.json.tmp" "$(dirname "$0")/../state/deployment.json"; fi\nexit 0\n`,
     { mode: 0o755 },
   );
-  writeFileSync(join(bin, 'docker'), `#!/bin/sh\nprintf '%s\\n' "$*" > '${root}/docker-args'\n`, {
-    mode: 0o755,
-  });
+  writeFileSync(
+    join(bin, 'docker'),
+    `#!/bin/sh\nprintf '%s\\n' "$*" > "$(dirname "$0")/../docker-args"\n`,
+    {
+      mode: 0o755,
+    },
+  );
   const result = run(join(root, 'bin', 'memora'), ['stop'], {
     env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
   });
@@ -578,19 +582,8 @@ test('fresh pending install repairs a missing app role only when database is emp
       current: { version: 'v1.2.3' },
     }),
   );
-  const script = `source "$1"; source "$2"; ROOT="$3"; project=memora123456abcdef; current=v1.2.3; docker() { printf 'memora123456abcdef:postgres-data\\n'; }; compose() { case "$*" in *psql*) printf '0|0|memora_admin|memora_admin\\n';; *10-memora.sh*) printf repaired > "$ROOT/repaired";; esac; }; ensure_initial_role`;
-  const result = spawnSync(
-    'bash',
-    [
-      '-c',
-      script,
-      'bash',
-      resolve('deploy/lib/common.sh'),
-      resolve('deploy/lib/operations.sh'),
-      root,
-    ],
-    { encoding: 'utf8' },
-  );
+  const script = `source ./deploy/lib/common.sh; source ./deploy/lib/operations.sh; ROOT="$1"; project=memora123456abcdef; current=v1.2.3; docker() { printf 'memora123456abcdef:postgres-data\\n'; }; compose() { case "$*" in *psql*) printf '0|0|memora_admin|memora_admin\\n';; *10-memora.sh*) printf repaired > "$ROOT/repaired";; esac; }; ensure_initial_role`;
+  const result = spawnSync('bash', ['-c', script, 'bash', root], { encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr);
   assert.equal(readFileSync(join(root, 'repaired'), 'utf8'), 'repaired');
 });
@@ -614,19 +607,8 @@ test('fresh pending install refuses missing role when tables already exist', () 
       current: { version: 'v1.2.3' },
     }),
   );
-  const script = `source "$1"; source "$2"; ROOT="$3"; project=memora123456abcdef; current=v1.2.3; docker() { printf 'memora123456abcdef:postgres-data\\n'; }; compose() { case "$*" in *psql*) printf '0|1|memora_admin|memora_admin\\n';; *10-memora.sh*) printf unsafe > "$ROOT/unsafe";; esac; }; ensure_initial_role`;
-  const result = spawnSync(
-    'bash',
-    [
-      '-c',
-      script,
-      'bash',
-      resolve('deploy/lib/common.sh'),
-      resolve('deploy/lib/operations.sh'),
-      root,
-    ],
-    { encoding: 'utf8' },
-  );
+  const script = `source ./deploy/lib/common.sh; source ./deploy/lib/operations.sh; ROOT="$1"; project=memora123456abcdef; current=v1.2.3; docker() { printf 'memora123456abcdef:postgres-data\\n'; }; compose() { case "$*" in *psql*) printf '0|1|memora_admin|memora_admin\\n';; *10-memora.sh*) printf unsafe > "$ROOT/unsafe";; esac; }; ensure_initial_role`;
+  const result = spawnSync('bash', ['-c', script, 'bash', root], { encoding: 'utf8' });
   assert.notEqual(result.status, 0);
   assert.equal(existsSync(join(root, 'unsafe')), false);
 });
@@ -692,12 +674,12 @@ test('Docker inspection and Compose share explicit context and TLS settings with
   mkdirSync(bin);
   writeFileSync(
     join(bin, 'docker'),
-    `#!/bin/sh\nprintf '%s|%s|%s|%s|%s\\n' "\${DOCKER_CONTEXT-unset}" "\${DOCKER_HOST-unset}" "\${DOCKER_TLS_VERIFY-unset}" "\${DOCKER_CERT_PATH-unset}" "\${COMPOSE_PROJECT_NAME-unset}" >> '${base}/observed'\n`,
+    `#!/bin/sh\nprintf '%s|%s|%s|%s|%s\\n' "\${DOCKER_CONTEXT-unset}" "\${DOCKER_HOST-unset}" "\${DOCKER_TLS_VERIFY-unset}" "\${DOCKER_CERT_PATH-unset}" "\${COMPOSE_PROJECT_NAME-unset}" >> "$(dirname "$0")/../observed"\n`,
     { mode: 0o755 },
   );
   const script =
-    'source "$1"; ROOT="$2"; current=v1.2.3; project=memora; image=synthetic; docker inspect example; compose ps';
-  const result = spawnSync('bash', ['-c', script, 'bash', resolve('deploy/lib/common.sh'), base], {
+    'source ./deploy/lib/common.sh; ROOT="$1"; current=v1.2.3; project=memora; image=synthetic; docker inspect example; compose ps';
+  const result = spawnSync('bash', ['-c', script, 'bash', base], {
     encoding: 'utf8',
     env: {
       ...process.env,
@@ -735,19 +717,8 @@ test('fresh pending install repairs partial ownership without resetting an exist
       current: { version: 'v1.2.3' },
     }),
   );
-  const script = `source "$1"; source "$2"; ROOT="$3"; project=memora123456abcdef; current=v1.2.3; docker() { printf 'memora123456abcdef:postgres-data\\n'; }; compose() { case "$*" in *'pg_roles'*) printf '1|0|memora_admin|memora_admin\\n';; *'ALTER DATABASE'*) printf repaired > "$ROOT/repaired";; *'10-memora.sh'*) printf unsafe > "$ROOT/unsafe";; esac; }; ensure_initial_role`;
-  const result = spawnSync(
-    'bash',
-    [
-      '-c',
-      script,
-      'bash',
-      resolve('deploy/lib/common.sh'),
-      resolve('deploy/lib/operations.sh'),
-      root,
-    ],
-    { encoding: 'utf8' },
-  );
+  const script = `source ./deploy/lib/common.sh; source ./deploy/lib/operations.sh; ROOT="$1"; project=memora123456abcdef; current=v1.2.3; docker() { printf 'memora123456abcdef:postgres-data\\n'; }; compose() { case "$*" in *'pg_roles'*) printf '1|0|memora_admin|memora_admin\\n';; *'ALTER DATABASE'*) printf repaired > "$ROOT/repaired";; *'10-memora.sh'*) printf unsafe > "$ROOT/unsafe";; esac; }; ensure_initial_role`;
+  const result = spawnSync('bash', ['-c', script, 'bash', root], { encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr);
   assert.equal(readFileSync(join(root, 'repaired'), 'utf8'), 'repaired');
   assert.equal(existsSync(join(root, 'unsafe')), false);
@@ -832,19 +803,8 @@ test('fresh bootstrap repairs default pg_database_owner schema without resetting
       current: { version: 'v1.2.3' },
     }),
   );
-  const script = `source "$1"; source "$2"; ROOT="$3"; project=memora123456abcdef; current=v1.2.3; docker() { printf 'memora123456abcdef:postgres-data\\n'; }; compose() { case "$*" in *'pg_roles'*) printf '1|0|memora_admin|pg_database_owner\\n';; *'ALTER DATABASE'*) printf repaired > "$ROOT/repaired";; *'10-memora.sh'*) printf unsafe > "$ROOT/unsafe";; esac; }; ensure_initial_role`;
-  const result = spawnSync(
-    'bash',
-    [
-      '-c',
-      script,
-      'bash',
-      resolve('deploy/lib/common.sh'),
-      resolve('deploy/lib/operations.sh'),
-      root,
-    ],
-    { encoding: 'utf8' },
-  );
+  const script = `source ./deploy/lib/common.sh; source ./deploy/lib/operations.sh; ROOT="$1"; project=memora123456abcdef; current=v1.2.3; docker() { printf 'memora123456abcdef:postgres-data\\n'; }; compose() { case "$*" in *'pg_roles'*) printf '1|0|memora_admin|pg_database_owner\\n';; *'ALTER DATABASE'*) printf repaired > "$ROOT/repaired";; *'10-memora.sh'*) printf unsafe > "$ROOT/unsafe";; esac; }; ensure_initial_role`;
+  const result = spawnSync('bash', ['-c', script, 'bash', root], { encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr);
   assert.equal(readFileSync(join(root, 'repaired'), 'utf8'), 'repaired');
   assert.equal(existsSync(join(root, 'unsafe')), false);
@@ -947,7 +907,7 @@ test('configuration rejects noncanonical origins', () => {
     writeFileSync(path, base.replace('=ORIGIN', `=${origin}`));
     const result = spawnSync(
       'bash',
-      ['-c', 'source "$1"; validate_env "$2"', 'bash', resolve('deploy/lib/common.sh'), path],
+      ['-c', 'source ./deploy/lib/common.sh; validate_env "$1"', 'bash', path],
       { encoding: 'utf8' },
     );
     assert.notEqual(result.status, 0, origin);
@@ -984,7 +944,7 @@ test('offline restore refuses noncanonical origins before creating target or pul
   );
   writeFileSync(
     join(bin, 'docker'),
-    `#!/bin/sh\nprintf called > '${base}/docker-called'\nexit 1\n`,
+    `#!/bin/sh\nprintf called > "$(dirname "$0")/../docker-called"\nexit 1\n`,
     { mode: 0o755 },
   );
   for (const [index, origin] of [
@@ -1078,7 +1038,7 @@ test('canonical checker accepts normal DNS and canonical IPv4 origins', () => {
   for (const origin of ['https://example.org', 'https://192.0.2.1', 'http://127.0.0.1:3000']) {
     const result = spawnSync(
       'bash',
-      ['-c', 'source "$1"; canonical_origin "$2"', 'bash', resolve('deploy/lib/common.sh'), origin],
+      ['-c', 'source ./deploy/lib/common.sh; canonical_origin "$1"', 'bash', origin],
       { encoding: 'utf8' },
     );
     assert.equal(result.status, 0, origin);
